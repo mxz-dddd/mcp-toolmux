@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ToolCache } from "./cache.js";
 import { toToolMuxError } from "./results.js";
 import type {
+  SchemaCompressionConfig,
   ToolCallInput,
   ToolMuxCallResult,
   ToolMuxStatus,
@@ -44,6 +45,14 @@ const pipelineStepSchema = z.object({
   arguments: z.record(z.unknown()).default({}),
   inputMapping: z.record(z.string()).optional(),
   timeoutMs: z.number().int().positive().max(300_000).default(30_000)
+});
+
+const searchToolsSchema = z.object({
+  query: z.string().optional(),
+  server: z.string().optional(),
+  limit: z.number().int().positive().max(100).default(20),
+  descriptionMaxLength: z.number().int().positive().optional(),
+  includeInputSchema: z.boolean().optional()
 });
 
 export async function handleStatus(
@@ -227,6 +236,39 @@ export async function handlePipeline(
       failedStep: steps.length,
       totalDurationMs: Date.now() - startedAt,
       error: toToolMuxError(error, "PIPELINE_ERROR")
+    };
+  }
+}
+
+export async function handleSearchTools(
+  input: unknown,
+  upstream: Pick<UpstreamLike, "searchTools">,
+  schemaCompression: SchemaCompressionConfig
+) {
+  try {
+    const parsed = searchToolsSchema.parse(input ?? {});
+    const tools = upstream.searchTools({
+      query: parsed.query,
+      server: parsed.server,
+      limit: parsed.limit,
+      descriptionMaxLength: parsed.descriptionMaxLength ?? schemaCompression.descriptionMaxLength,
+      includeInputSchema: parsed.includeInputSchema ?? schemaCompression.includeInputSchema,
+      includeRequired: schemaCompression.includeRequired
+    });
+
+    return {
+      query: parsed.query ?? "",
+      server: parsed.server ?? null,
+      count: tools.length,
+      tools
+    };
+  } catch (error) {
+    return {
+      query: "",
+      server: null,
+      count: 0,
+      tools: [],
+      error: toToolMuxError(error, "SEARCH_TOOLS_ERROR")
     };
   }
 }

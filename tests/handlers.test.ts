@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { ToolCache } from "../src/cache.js";
-import { handleBatch, handleCall, handleParallel, handlePipeline } from "../src/handlers.js";
+import {
+  handleBatch,
+  handleCall,
+  handleParallel,
+  handlePipeline,
+  handleSearchTools
+} from "../src/handlers.js";
+import { searchToolSummaries } from "../src/registry.js";
 import type { ToolTarget, UpstreamLike } from "../src/types.js";
 
 type RecordedCall = {
@@ -10,15 +17,30 @@ type RecordedCall = {
 };
 
 function makeUpstream(): UpstreamLike & { calls: RecordedCall[] } {
+  const textSchema = {
+    type: "object",
+    properties: { text: { type: "string" } },
+    required: ["text"]
+  };
+  const querySchema = {
+    type: "object",
+    properties: { query: { type: "string" } },
+    required: ["query"]
+  };
+  const valueSchema = {
+    type: "object",
+    properties: { value: { type: "number" } },
+    required: ["value"]
+  };
   const toolsByServer = new Map<string, Tool[]>([
     [
       "fake",
       [
-        { name: "echo", description: "Echo" } as Tool,
-        { name: "search_fake", description: "Search" } as Tool,
+        { name: "echo", description: "Echo text back to the caller", inputSchema: textSchema } as Tool,
+        { name: "search_fake", description: "Search fake records", inputSchema: querySchema } as Tool,
         { name: "broken_tool", description: "Broken" } as Tool,
-        { name: "make_value", description: "Make value" } as Tool,
-        { name: "double_value", description: "Double value" } as Tool,
+        { name: "make_value", description: "Make value", inputSchema: valueSchema } as Tool,
+        { name: "double_value", description: "Double value", inputSchema: valueSchema } as Tool,
         { name: "format_value", description: "Format value" } as Tool
       ]
     ]
@@ -29,6 +51,16 @@ function makeUpstream(): UpstreamLike & { calls: RecordedCall[] } {
     toolsByServer,
     calls,
     resolveTool(server, tool) {
+      if (!server && tool.includes("__")) {
+        const [qualifiedServer, ...toolParts] = tool.split("__");
+        const qualifiedTool = toolParts.join("__");
+        const tools = toolsByServer.get(qualifiedServer);
+        if (!tools?.some((candidate) => candidate.name === qualifiedTool)) {
+          throw new Error(`Unknown tool: ${tool}`);
+        }
+        return { server: qualifiedServer, tool: qualifiedTool };
+      }
+
       const selectedServer = server ?? "fake";
       const tools = toolsByServer.get(selectedServer);
       if (!tools) {
@@ -39,6 +71,13 @@ function makeUpstream(): UpstreamLike & { calls: RecordedCall[] } {
         throw new Error(`Unknown tool: ${tool}`);
       }
       return { server: selectedServer, tool };
+    },
+    searchTools(params) {
+      return searchToolSummaries(toolsByServer, params, {
+        descriptionMaxLength: 180,
+        includeInputSchema: false,
+        includeRequired: true
+      });
     },
     async callTool(target, args) {
       calls.push({ target, args });
@@ -69,6 +108,13 @@ function makeCache(): ToolCache {
   return new ToolCache({ enabled: true, ttlSeconds: 300, maxEntries: 256 });
 }
 
+const schemaCompression = {
+  enabled: true,
+  descriptionMaxLength: 180,
+  includeInputSchema: false,
+  includeRequired: true
+};
+
 describe("handlers", () => {
   it("toolmux_call succeeds", async () => {
     const result = await handleCall(
@@ -98,6 +144,21 @@ describe("handlers", () => {
       expect(result.error.code).toBe("CALL_ERROR");
       expect(result.error.message).toContain("Unknown tool");
     }
+  });
+
+  it("supports direct qualified downstream tool calls", async () => {
+    const result = await handleCall(
+      { tool: "fake__echo", arguments: { text: "qualified" } },
+      makeUpstream(),
+      makeCache()
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      server: "fake",
+      tool: "echo",
+      result: { text: "qualified" }
+    });
   });
 
   it("toolmux_parallel reports partial failure", async () => {
@@ -425,5 +486,58 @@ describe("handlers", () => {
     );
 
     expect(upstream.calls.map((call) => call.target.tool)).toEqual(["broken_tool"]);
+  });
+
+  it("toolmux_search_tools returns summaries when query is empty", async () => {
+    const result = await handleSearchTools({}, makeUpstream(), schemaCompression);
+
+    expect(result.count).toBeGreaterThan(0);
+    expect(result.tools[0]).toMatchObject({
+      server: "fake",
+      qualifiedName: expect.stringContaining("fake__")
+    });
+  });
+
+  it("toolmux_search_tools searches by name", async () => {
+    const result = await handleSearchTools({ query: "echo" }, makeUpstream(), schemaCompression);
+
+    expect(result.tools.map((tool) => tool.name)).toContain("echo");
+  });
+
+  it("toolmux_search_tools searches by description", async () => {
+    const result = await handleSearchTools({ query: "records" }, makeUpstream(), schemaCompression);
+
+    expect(result.tools.map((tool) => tool.name)).toEqual(["search_fake"]);
+  });
+
+  it("toolmux_search_tools filters by server", async () => {
+    const result = await handleSearchTools({ server: "fake" }, makeUpstream(), schemaCompression);
+
+    expect(result.tools.every((tool) => tool.server === "fake")).toBe(true);
+  });
+
+  it("toolmux_search_tools applies limit", async () => {
+    const result = await handleSearchTools({ limit: 2 }, makeUpstream(), schemaCompression);
+
+    expect(result.count).toBe(2);
+    expect(result.tools).toHaveLength(2);
+  });
+
+  it("toolmux_search_tools can include inputSchema", async () => {
+    const result = await handleSearchTools(
+      { query: "echo", includeInputSchema: true },
+      makeUpstream(),
+      schemaCompression
+    );
+
+    expect(result.tools[0]).toHaveProperty("inputSchema");
+  });
+
+  it("toolmux_search_tools returns structured errors for unknown servers", async () => {
+    const result = await handleSearchTools({ server: "missing" }, makeUpstream(), schemaCompression);
+
+    expect(result.count).toBe(0);
+    expect(result.error?.code).toBe("SEARCH_TOOLS_ERROR");
+    expect(result.error?.message).toContain("Unknown server");
   });
 });

@@ -10,6 +10,7 @@ const serverConfigSchema = z.object({
 });
 
 const configSchema = z.object({
+  mode: z.enum(["standard", "meta-only"]).default("standard"),
   servers: z.record(serverConfigSchema).refine((servers) => Object.keys(servers).length > 0, {
     message: "At least one downstream MCP server must be configured"
   }),
@@ -22,6 +23,17 @@ const configSchema = z.object({
     enabled: true,
     ttlSeconds: 300,
     maxEntries: 256
+  }),
+  schemaCompression: z.object({
+    enabled: z.boolean().default(true),
+    descriptionMaxLength: z.number().int().positive().default(180),
+    includeInputSchema: z.boolean().default(false),
+    includeRequired: z.boolean().default(true)
+  }).default({
+    enabled: true,
+    descriptionMaxLength: 180,
+    includeInputSchema: false,
+    includeRequired: true
   })
 });
 

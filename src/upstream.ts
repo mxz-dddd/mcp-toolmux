@@ -1,7 +1,14 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
-import { buildToolRegistry, findTool } from "./registry.js";
+import {
+  buildToolRegistry,
+  findTool,
+  listToolSummaries,
+  searchToolSummaries,
+  type ToolSearchParams
+} from "./registry.js";
+import type { CompressedToolSummary, CompressionOptions } from "./schemaCompression.js";
 import type { ToolMuxConfig, ToolTarget } from "./types.js";
 
 type UpstreamConnection = {
@@ -82,6 +89,14 @@ export class UpstreamManager {
       timeoutMs,
       `Tool call timed out after ${timeoutMs}ms: ${target.server}__${target.tool}`
     );
+  }
+
+  listToolSummaries(options: CompressionOptions = this.config.schemaCompression): CompressedToolSummary[] {
+    return listToolSummaries(this.toolsByServer, options);
+  }
+
+  searchTools(params: ToolSearchParams): CompressedToolSummary[] {
+    return searchToolSummaries(this.toolsByServer, params, this.config.schemaCompression);
   }
 
   async close(): Promise<void> {

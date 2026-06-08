@@ -1,4 +1,11 @@
 {
+  "mode": "standard",
+  "schemaCompression": {
+    "enabled": true,
+    "descriptionMaxLength": 180,
+    "includeInputSchema": false,
+    "includeRequired": true
+  },
   "servers": {
     "fake": {
       "command": "node",

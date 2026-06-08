@@ -2,7 +2,7 @@
 
 `mcp-toolmux` is an independent MCP proxy-style tool multiplexer that exposes a small set of meta-tools and routes calls to downstream MCP servers with concurrency control, caching, and structured partial-failure handling.
 
-It is inspired by callmux, but it is not a full clone. The v0.1 foundation release focuses on a practical proxy shape: downstream registry, meta-tools, single calls, parallel calls, batch calls, dependent pipelines, status, and lightweight caching.
+It is inspired by callmux, but it is not a full clone. The current release focuses on a practical proxy shape: downstream registry, exposure modes, meta-tools, direct qualified calls, parallel calls, batch calls, dependent pipelines, tool search, schema compression, status, and lightweight caching.
 
 中文说明：这是一个独立的 MCP proxy 项目，用来把多个下游 stdio MCP server 汇聚成一个上游可调用的 MCP server。本项目不是简单 demo，而是一个独立的 MCP 工具调用多路复用项目，目标是逐步完善工具路由、并发调度、批处理、流水线、缓存和协议层优化能力。
 
@@ -11,24 +11,28 @@ It is inspired by callmux, but it is not a full clone. The v0.1 foundation relea
 ```mermaid
 flowchart LR
   Client["Codex / Claude MCP client"] --> Proxy["mcp-toolmux stdio MCP server"]
-  Proxy --> Meta["Meta-tools\nstatus / call / parallel / batch / pipeline"]
+  Proxy --> Meta["Meta-tools\nstatus / search / call / parallel / batch / pipeline"]
   Meta --> Registry["Downstream registry\nqualified + unqualified names"]
+  Registry --> Search["Tool search\ncompressed summaries"]
   Meta --> Cache["Read-tool cache\nTTL + max entries"]
   Registry --> Fake["fake stdio MCP server"]
   Registry --> Other["other trusted stdio MCP servers"]
 ```
 
-## Features in v0.1 Foundation
+## Features
 
 - stdio MCP proxy server
 - downstream MCP server registry from config
-- meta-tools: `toolmux_status`, `toolmux_call`, `toolmux_parallel`, `toolmux_batch`, `toolmux_pipeline`
-- qualified tool names: `server__tool`
+- tool exposure modes: `standard` and `meta-only`
+- meta-tools: `toolmux_status`, `toolmux_search_tools`, `toolmux_call`, `toolmux_parallel`, `toolmux_batch`, `toolmux_pipeline`
+- direct qualified tool calls in standard mode, using names like `server__tool`
 - unqualified tool calls when the tool name is not ambiguous
 - global concurrency limit for parallel calls
 - `toolmux_batch` for multiple argument sets against the same downstream tool
 - `toolmux_pipeline` for serial dependent tool chains
 - input mapping with `$previous`, `$previous.result`, and `$steps.N.result`
+- `toolmux_search_tools` for downstream tool discovery
+- schema compression for compact tool summaries
 - partial failure handling with `failedIndexes`
 - lightweight TTL cache for read-style tool names
 
@@ -36,13 +40,34 @@ flowchart LR
 `toolmux_batch` is for multiple argument sets against the same tool.
 `toolmux_pipeline` is for dependent tool chains where later steps consume earlier outputs.
 
+## Tool Exposure Modes
+
+`standard` exposes meta-tools and qualified downstream tools. This mode is useful when you want transparent tool lists and direct calls such as `fake__echo`.
+
+`meta-only` exposes only `toolmux_*` meta-tools. Downstream tools are discovered through `toolmux_search_tools` and invoked through `toolmux_call`, `toolmux_parallel`, `toolmux_batch`, or `toolmux_pipeline`.
+
+## Tool Search and Compression
+
+`toolmux_search_tools` searches downstream tools by tool name, qualified name, description, and server name. It returns compressed summaries instead of full tool definitions by default.
+
+Compressed tool summaries include:
+
+- `name`
+- `server`
+- `qualifiedName`
+- truncated `description`
+- `required`
+- `inputProperties`
+- optional `inputSchema`
+
 ## Not Implemented Yet
 
-- schema compression
 - HTTP/SSE listener
 - auth, dashboard, and metrics
+- advanced policy controls
+- persistent cache
 
-The project is still evolving and does not yet include HTTP/SSE listener, auth, dashboard, or schema compression.
+The project is still evolving and does not yet include HTTP/SSE listener, auth, dashboard, advanced policy controls, or persistent cache.
 
 ## Install
 
@@ -74,18 +99,28 @@ npm run build
 node dist/src/index.js --config examples/mcp-toolmux.config.json
 ```
 
-The proxy exposes five MCP tools:
+The proxy always exposes six MCP meta-tools:
 
 - `toolmux_status`
+- `toolmux_search_tools`
 - `toolmux_call`
 - `toolmux_parallel`
 - `toolmux_batch`
 - `toolmux_pipeline`
 
+In `standard` mode it also exposes qualified downstream tools such as `fake__echo`.
+
 ## Example Config
 
 ```json
 {
+  "mode": "standard",
+  "schemaCompression": {
+    "enabled": true,
+    "descriptionMaxLength": 180,
+    "includeInputSchema": false,
+    "includeRequired": true
+  },
   "servers": {
     "fake": {
       "command": "node",

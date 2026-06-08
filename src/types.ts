@@ -1,4 +1,5 @@
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { CompressedToolSummary } from "./schemaCompression.js";
 
 export type ServerConfig = {
   command: string;
@@ -12,10 +13,21 @@ export type CacheConfig = {
   maxEntries: number;
 };
 
+export type ToolMuxMode = "standard" | "meta-only";
+
+export type SchemaCompressionConfig = {
+  enabled: boolean;
+  descriptionMaxLength: number;
+  includeInputSchema: boolean;
+  includeRequired: boolean;
+};
+
 export type ToolMuxConfig = {
+  mode: ToolMuxMode;
   servers: Record<string, ServerConfig>;
   maxConcurrency: number;
   cache: CacheConfig;
+  schemaCompression: SchemaCompressionConfig;
 };
 
 export type ToolTarget = {
@@ -75,4 +87,12 @@ export type UpstreamLike = {
   toolsByServer: Map<string, Tool[]>;
   resolveTool(server: string | undefined, tool: string): ToolTarget;
   callTool(target: ToolTarget, args: Record<string, unknown>, timeoutMs: number): Promise<unknown>;
+  searchTools(params: {
+    query?: string;
+    server?: string;
+    limit?: number;
+    descriptionMaxLength?: number;
+    includeInputSchema?: boolean;
+    includeRequired?: boolean;
+  }): CompressedToolSummary[];
 };
