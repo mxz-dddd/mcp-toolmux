@@ -79,5 +79,60 @@ server.registerTool(
   }
 );
 
+server.registerTool(
+  "make_value",
+  {
+    title: "Make Value",
+    description: "Return the provided numeric value.",
+    inputSchema: {
+      value: z.number()
+    }
+  },
+  async ({ value }) => {
+    const output = { value };
+    return {
+      content: [{ type: "text", text: JSON.stringify(output) }],
+      structuredContent: output
+    };
+  }
+);
+
+server.registerTool(
+  "double_value",
+  {
+    title: "Double Value",
+    description: "Double the provided numeric value.",
+    inputSchema: {
+      value: z.number()
+    }
+  },
+  async ({ value }) => {
+    const output = { doubled: value * 2 };
+    return {
+      content: [{ type: "text", text: JSON.stringify(output) }],
+      structuredContent: output
+    };
+  }
+);
+
+server.registerTool(
+  "format_value",
+  {
+    title: "Format Value",
+    description: "Format a numeric value with a prefix.",
+    inputSchema: {
+      value: z.number(),
+      prefix: z.string()
+    }
+  },
+  async ({ value, prefix }) => {
+    const output = { text: `${prefix}${value}` };
+    return {
+      content: [{ type: "text", text: JSON.stringify(output) }],
+      structuredContent: output
+    };
+  }
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
