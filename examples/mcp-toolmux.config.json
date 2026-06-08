@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "fake": {
+      "command": "node",
+      "args": ["dist/examples/fake-mcp-server.js"]
+    }
+  },
+  "maxConcurrency": 5,
+  "cache": {
+    "enabled": true,
+    "ttlSeconds": 300,
+    "maxEntries": 256
+  }
+}
