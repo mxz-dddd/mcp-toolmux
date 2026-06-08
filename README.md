@@ -81,6 +81,27 @@ npm install
 npm run build
 ```
 
+## CLI Usage
+
+```bash
+npm install
+npm run build
+
+node dist/cli.js --help
+node dist/cli.js init --output mcp-toolmux.config.json
+node dist/cli.js doctor --config examples/mcp-toolmux.config.json
+node dist/cli.js tools --config examples/mcp-toolmux.config.json
+node dist/cli.js serve --config examples/mcp-toolmux.config.json
+```
+
+`serve` starts the stdio MCP server mode. Logs are written to stderr so MCP protocol messages on stdout stay clean.
+
+`doctor` checks config shape, defaults, command availability, and common mistakes before you start the proxy.
+
+`tools` briefly connects to downstream MCP servers and prints compressed downstream tool summaries as JSON.
+
+`init` creates a starter standard-mode config and refuses to overwrite an existing file.
+
 ## Run the Fake Server
 
 The fake server is meant to be launched by the proxy after build:

@@ -1,14 +1,15 @@
 {
   "name": "mcp-toolmux",
-  "version": "0.3.0",
-  "description": "A learning-oriented MCP stdio proxy for multiplexing downstream MCP tools.",
+  "version": "0.4.0",
+  "description": "An MCP stdio proxy and tool multiplexer for downstream MCP servers.",
   "type": "module",
   "main": "dist/src/index.js",
   "bin": {
-    "mcp-toolmux": "dist/src/index.js"
+    "mcp-toolmux": "dist/cli.js"
   },
   "scripts": {
     "build": "tsc",
+    "cli": "tsx src/cli.ts",
     "dev": "tsx src/index.ts",
     "test": "vitest run"
   },
